@@ -1,7 +1,9 @@
 
 import { io } from "socket.io-client";
 
-const SOCKET_URL = "http://localhost:5000";
+const SOCKET_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 let socket = null;
 
@@ -12,7 +14,6 @@ export function connectSocket() {
     throw new Error("Please login first.");
   }
 
-  // Reuse existing socket, even while it is connecting
   if (socket) {
     return socket;
   }
