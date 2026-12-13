@@ -11,29 +11,40 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+const allowedOrigins = [
+  ...(process.env.CLIENT_URL || "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean),
+  "http://localhost:5173",
+  "https://hello-xeros.vercel.app"
+];
 
-app.use(cors({
-  origin: CLIENT_URL,
-  credentials: true
-}));
+const corsOptions = {
+  origin: allowedOrigins,
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+};
+
+// Express CORS
+app.use(cors(corsOptions));
 
 app.use(express.json({ limit: "10mb" }));
 
+// Socket.IO
 const io = new Server(server, {
-  cors: {
-    origin: CLIENT_URL,
-    methods: ["GET", "POST"],
-    credentials: true
-  }
+  cors: corsOptions
 });
 
 // Routes
 const authRoutes = require("./routes/authRoutes");
 const messageRoutes = require("./routes/messageRoutes");
+const userRoutes = require("./routes/userRoutes");
 
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
+app.use("/api/users", userRoutes);
 
 // Health check
 app.get("/", (req, res) => {
@@ -63,16 +74,17 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     if (!process.env.MONGO_URI) {
-      throw new Error("MONGO_URI is missing in .env file");
+      throw new Error("MONGO_URI is missing in environment variables");
     }
 
     if (!process.env.JWT_SECRET) {
-      throw new Error("JWT_SECRET is missing in .env file");
+      throw new Error("JWT_SECRET is missing in environment variables");
     }
 
     await mongoose.connect(process.env.MONGO_URI);
 
     console.log("MongoDB Connected Successfully!");
+    console.log("Allowed frontend origins:", allowedOrigins);
 
     server.listen(PORT, () => {
       console.log(`Hello Xero's server running on port ${PORT}`);
@@ -84,7 +96,4 @@ const startServer = async () => {
   }
 };
 
-const userRoutes = require("./routes/userRoutes");
-
-app.use("/api/users", userRoutes);
 startServer();
