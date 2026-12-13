@@ -1,0 +1,393 @@
+
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+.home-page {
+  min-height: 100vh;
+  background: #090a12;
+  color: #fff;
+  font-family: "DM Sans", sans-serif;
+}
+
+.home-header {
+  min-height: 76px;
+  padding: 0 7%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #242336;
+  background: rgba(13, 12, 25, 0.92);
+}
+
+.home-logo {
+  color: #c09aff;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.home-logo span {
+  color: #fff;
+}
+
+.home-header-right,
+.home-user-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.home-user-info {
+  color: #d9d5e8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-avatar,
+.person-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid #7251ad;
+  background: linear-gradient(135deg, #8656d9, #39245f);
+  color: white;
+  font-weight: 800;
+}
+
+.home-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+
+.logout-btn {
+  padding: 10px 19px;
+  border: 1px solid #704bd0;
+  border-radius: 9px;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.logout-btn:hover {
+  background: #704bd0;
+}
+
+.home-dashboard {
+  width: min(1120px, 88%);
+  margin: auto;
+  padding: 65px 0 90px;
+}
+
+.home-welcome {
+  min-height: 220px;
+  padding: 38px 45px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid #30264b;
+  border-radius: 23px;
+  background:
+    radial-gradient(circle at 85% 20%, rgba(135, 84, 218, 0.24), transparent 32%),
+    linear-gradient(120deg, #191528, #10101b);
+}
+
+.home-tag,
+.section-eyebrow {
+  color: #b58aff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+
+.home-welcome h1 {
+  margin-top: 15px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(32px, 5vw, 49px);
+  letter-spacing: -1.5px;
+}
+
+.home-subtitle {
+  margin-top: 12px;
+  color: #aaa6bd;
+  font-size: 14px;
+}
+
+.welcome-decoration {
+  color: rgba(190, 154, 255, 0.12);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(90px, 15vw, 180px);
+  font-weight: 800;
+  line-height: 1;
+  transform: rotate(-10deg);
+  user-select: none;
+}
+
+.people-section {
+  margin-top: 55px;
+}
+
+.people-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.people-heading h2 {
+  margin-top: 7px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 31px;
+}
+
+.people-heading p:last-child {
+  margin-top: 7px;
+  color: #9692a8;
+  font-size: 13px;
+}
+
+.people-count {
+  padding: 8px 12px;
+  border: 1px solid #3a2d56;
+  border-radius: 20px;
+  color: #c6a6ff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.people-search {
+  height: 52px;
+  margin-top: 25px;
+  padding: 0 17px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #302b43;
+  border-radius: 12px;
+  background: #12111d;
+}
+
+.people-search:focus-within {
+  border-color: #865bce;
+  box-shadow: 0 0 0 3px rgba(134, 91, 206, 0.1);
+}
+
+.people-search > span {
+  color: #b58aff;
+  font-size: 25px;
+}
+
+.people-search input {
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: white;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.people-search input::placeholder {
+  color: #716d82;
+}
+
+.people-search button {
+  border: none;
+  background: transparent;
+  color: #aaa;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.people-grid {
+  margin-top: 25px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.person-card {
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid #29263e;
+  border-radius: 17px;
+  background: linear-gradient(145deg, #171526, #10101a);
+  transition: 0.25s;
+}
+
+.person-card:hover {
+  transform: translateY(-4px);
+  border-color: #8056d9;
+}
+
+.person-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.person-avatar {
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 16px;
+  font-size: 20px;
+}
+
+.person-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.person-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8f8b9f;
+  font-size: 11px;
+}
+
+.person-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #777;
+}
+
+.person-status i.online {
+  background: #45d69a;
+  box-shadow: 0 0 9px rgba(69, 214, 154, 0.5);
+}
+
+.person-card h3 {
+  margin-top: 19px;
+  font-size: 17px;
+}
+
+.person-username {
+  margin-top: 4px;
+  color: #b58aff;
+  font-size: 12px;
+}
+
+.person-bio {
+  min-height: 35px;
+  margin-top: 12px;
+  color: #9692a8;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.start-chat-btn {
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  border: 1px solid #62439b;
+  border-radius: 9px;
+  background: rgba(112, 75, 208, 0.13);
+  color: #d5c0ff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.start-chat-btn:hover {
+  background: #704bd0;
+  color: white;
+}
+
+.people-message,
+.people-empty {
+  margin-top: 25px;
+  padding: 55px 20px;
+  border: 1px solid #29263e;
+  border-radius: 16px;
+  background: #11101b;
+  color: #aaa6bd;
+  text-align: center;
+  font-size: 13px;
+}
+
+.people-message.error {
+  color: #ff9292;
+}
+
+.people-empty h3 {
+  margin-top: 13px;
+  color: white;
+}
+
+.people-empty p {
+  margin-top: 8px;
+}
+
+.empty-icon {
+  color: #b58aff;
+  font-size: 35px;
+}
+
+@media (max-width: 850px) {
+  .people-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .home-header {
+    padding: 0 5%;
+  }
+
+  .home-logo {
+    font-size: 15px;
+    letter-spacing: 1px;
+  }
+
+  .home-user-info span {
+    display: none;
+  }
+
+  .home-dashboard {
+    width: 90%;
+    padding-top: 35px;
+  }
+
+  .home-welcome {
+    min-height: 190px;
+    padding: 28px 23px;
+  }
+
+  .welcome-decoration {
+    position: absolute;
+    right: 5px;
+    bottom: 8px;
+    font-size: 100px;
+  }
+
+  .home-welcome > div:first-child {
+    position: relative;
+    z-index: 1;
+  }
+
+  .people-heading {
+    align-items: flex-start;
+  }
+
+  .people-heading h2 {
+    font-size: 27px;
+  }
+
+  .people-grid {
+    grid-template-columns: 1fr;
+  }
+}
