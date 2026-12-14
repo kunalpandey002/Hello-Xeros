@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../../styles/VideoCall.css";
 
 function VideoCall({
@@ -12,16 +13,62 @@ function VideoCall({
 }) {
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
+  const [audioNeedsPermission, setAudioNeedsPermission] = useState(false);
+
+  const playRemoteMedia = useCallback(async () => {
+    const video = remoteVideoRef.current;
+
+    if (!video || !remoteStream) return;
+
+    try {
+      video.srcObject = remoteStream;
+      await video.play();
+      setAudioNeedsPermission(false);
+    } catch (error) {
+      console.warn("Remote media autoplay was blocked:", error);
+      setAudioNeedsPermission(true);
+    }
+  }, [remoteStream]);
 
   useEffect(() => {
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = localStream || null;
+    const localVideo = localVideoRef.current;
+
+    if (localVideo) {
+      localVideo.srcObject = localStream || null;
+
+      if (localStream) {
+        localVideo.play().catch((error) => {
+          console.warn("Local video playback failed:", error);
+        });
+      }
     }
 
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream || null;
+    const remoteVideo = remoteVideoRef.current;
+
+    if (remoteVideo) {
+      remoteVideo.srcObject = remoteStream || null;
+
+      if (remoteStream) {
+        playRemoteMedia();
+      } else {
+        setAudioNeedsPermission(false);
+      }
     }
-  }, [localStream, remoteStream]);
+
+    return () => {
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = null;
+      }
+
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+    };
+  }, [localStream, remoteStream, playRemoteMedia]);
+
+  const enableRemoteAudio = async () => {
+    await playRemoteMedia();
+  };
 
   return (
     <div className="video-call-screen">
@@ -39,6 +86,16 @@ function VideoCall({
         </div>
       )}
 
+      {audioNeedsPermission && remoteStream && (
+        <button
+          type="button"
+          className="enable-audio-button"
+          onClick={enableRemoteAudio}
+        >
+          Tap to Enable Audio
+        </button>
+      )}
+
       <video
         ref={localVideoRef}
         className="local-video"
@@ -52,15 +109,19 @@ function VideoCall({
       </div>
 
       <div className="video-call-controls">
-        <button onClick={onToggleMute}>
+        <button type="button" onClick={onToggleMute}>
           {isMuted ? "Unmute" : "Mute"}
         </button>
 
-        <button onClick={onToggleCamera}>
+        <button type="button" onClick={onToggleCamera}>
           {isCameraOff ? "Camera On" : "Camera Off"}
         </button>
 
-        <button className="end-call-button" onClick={onEndCall}>
+        <button
+          type="button"
+          className="end-call-button"
+          onClick={onEndCall}
+        >
           End Call
         </button>
       </div>

@@ -3,11 +3,12 @@ const express = require("express");
 const http = require("http");
 const cors = require("cors");
 const dotenv = require("dotenv");
+const dns = require("node:dns");
 const mongoose = require("mongoose");
 const { Server } = require("socket.io");
 
 dotenv.config();
-
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const app = express();
 const server = http.createServer(app);
 

@@ -1,4 +1,5 @@
 
+const mongoose = require("mongoose");
 const User = require("../models/User");
 
 const searchUsers = async (req, res) => {
@@ -24,36 +25,39 @@ const searchUsers = async (req, res) => {
       .limit(30)
       .lean();
 
-    res.json({
+    return res.json({
       success: true,
       users
     });
   } catch (error) {
-    console.error("Search Users Error:", error.message);
+    console.error("Search users error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to search users."
     });
   }
 };
 
-
 const getUserById = async (req, res) => {
   try {
     const { userId } = req.params;
 
-    if (!require("mongoose").Types.ObjectId.isValid(userId)) {
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid user ID."
       });
     }
 
-    const person = await User.findOne({
-      _id: userId,
-      _id: { $ne: req.user._id }
-    })
+    if (String(userId) === String(req.user._id)) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found."
+      });
+    }
+
+    const person = await User.findById(userId)
       .select("name username avatar bio isOnline lastSeen")
       .lean();
 
@@ -64,13 +68,21 @@ const getUserById = async (req, res) => {
       });
     }
 
-    res.json({ success: true, user: person });
+    return res.json({
+      success: true,
+      user: person
+    });
   } catch (error) {
-    console.error("Get User Error:", error.message);
-    res.status(500).json({
+    console.error("Get user by ID error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: "Unable to load user."
+      message: "Unable to fetch user profile."
     });
   }
 };
-module.exports = { searchUsers, getUserById };
+
+module.exports = {
+  searchUsers,
+  getUserById
+};
