@@ -469,10 +469,11 @@ function Chat() {
       return;
     }
 
-    const handleConnect = () => {
-      setError("");
-      socket.emit("presence:sync");
-    };
+const handleConnect = () => {
+  setError("");
+  socket.emit("presence:sync");
+  loadConversation();
+};
 
     const handleConnectError = () => {
       setError("Connection lost. Please check your internet connection.");

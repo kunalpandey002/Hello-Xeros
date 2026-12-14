@@ -269,17 +269,27 @@ module.exports = (io) => {
     }
   });
 
-  const syncPresence = (socket) => {
-    for (const [userId, sockets] of activeUsers.entries()) {
-      if (sockets.size > 0) {
-        socket.emit("user:status", {
-          userId,
-          isOnline: true,
-          lastSeen: null
-        });
-      }
+const syncPresence = async (socket) => {
+  try {
+    const users = await User.find({})
+      .select("_id isOnline lastSeen")
+      .lean();
+
+    for (const user of users) {
+      const userId = user._id.toString();
+      const sockets = activeUsers.get(userId);
+      const isOnline = Boolean(sockets && sockets.size > 0);
+
+      socket.emit("user:status", {
+        userId,
+        isOnline,
+        lastSeen: isOnline ? null : user.lastSeen
+      });
     }
-  };
+  } catch (error) {
+    console.error("Presence Sync Error:", error.message);
+  }
+};
 
   const updatePresence = (userId) => {
     const previous = presenceQueues.get(userId) || Promise.resolve();

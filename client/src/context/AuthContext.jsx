@@ -7,9 +7,11 @@ import {
 } from "react";
 
 import { apiRequest } from "../services/api";
+
 import {
   connectSocket,
-  disconnectSocket
+  disconnectSocket,
+  getSocket
 } from "../services/socket";
 
 const AuthContext = createContext(null);
@@ -18,6 +20,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Restore existing login session
   useEffect(() => {
     let active = true;
 
@@ -25,9 +28,7 @@ export function AuthProvider({ children }) {
       const token = sessionStorage.getItem("hx_token");
 
       if (!token) {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
         return;
       }
 
@@ -45,18 +46,39 @@ export function AuthProvider({ children }) {
         disconnectSocket();
         setUser(null);
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     };
 
     restoreSession();
 
     return () => {
-      // Do not disconnect the socket here.
-      // React StrictMode runs effect cleanup during development.
       active = false;
+    };
+  }, []);
+
+  // Reconnect socket when internet or tab becomes active
+  useEffect(() => {
+    const reconnectSocket = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!navigator.onLine) return;
+
+      const token = sessionStorage.getItem("hx_token");
+      if (!token) return;
+
+      const socket = getSocket();
+
+      if (!socket || !socket.connected) {
+        connectSocket();
+      }
+    };
+
+    document.addEventListener("visibilitychange", reconnectSocket);
+    window.addEventListener("online", reconnectSocket);
+
+    return () => {
+      document.removeEventListener("visibilitychange", reconnectSocket);
+      window.removeEventListener("online", reconnectSocket);
     };
   }, []);
 

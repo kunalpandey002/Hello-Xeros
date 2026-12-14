@@ -15,16 +15,24 @@ export function connectSocket() {
   }
 
   if (socket) {
+    if (!socket.connected) {
+      socket.connect();
+    }
     return socket;
   }
 
   socket = io(SOCKET_URL, {
     auth: { token },
-    transports: ["websocket", "polling"],
+
+    // Mobile-friendly: polling first, then WebSocket upgrade.
+    transports: ["polling", "websocket"],
+    tryAllTransports: true,
+
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
-    reconnectionDelayMax: 5000
+    reconnectionDelayMax: 5000,
+    timeout: 20000
   });
 
   socket.on("connect", () => {
