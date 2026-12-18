@@ -59,6 +59,7 @@ function Chat() {
     setIncomingCall(call);
   };
 
+  // Stop typing indicator.
   const stopTyping = useCallback(() => {
     const socket = getSocket();
 
@@ -74,6 +75,7 @@ function Chat() {
     typingActiveRef.current = false;
   }, [userId]);
 
+  // Typing handler.
   const handleTextChange = (event) => {
     const value = event.target.value;
     setText(value);
@@ -97,6 +99,7 @@ function Chat() {
     typingTimeoutRef.current = setTimeout(stopTyping, 1200);
   };
 
+  // Load conversation.
   const loadConversation = useCallback(async () => {
     const requestId = ++requestIdRef.current;
 
@@ -147,21 +150,31 @@ function Chat() {
     };
   }, [loadConversation]);
 
+  // Cleanup media and peer connection.
   const cleanupMedia = useCallback(() => {
     if (peerConnectionRef.current) {
       peerConnectionRef.current.onicecandidate = null;
       peerConnectionRef.current.ontrack = null;
+      peerConnectionRef.current.onconnectionstatechange = null;
+      peerConnectionRef.current.oniceconnectionstatechange = null;
+
       peerConnectionRef.current.close();
       peerConnectionRef.current = null;
     }
 
     if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current.getTracks().forEach((track) => {
+        track.stop();
+      });
+
       localStreamRef.current = null;
     }
 
     if (remoteStreamRef.current) {
-      remoteStreamRef.current.getTracks().forEach((track) => track.stop());
+      remoteStreamRef.current.getTracks().forEach((track) => {
+        track.stop();
+      });
+
       remoteStreamRef.current = null;
     }
 
@@ -182,13 +195,24 @@ function Chat() {
     setIsCameraOff(false);
   }, []);
 
+  // Finish active call and notify server.
   const finishCall = useCallback((notice = "") => {
+    const socket = getSocket();
+    const currentCall = activeCallRef.current;
+
+    if (socket?.connected && currentCall?.callId) {
+      socket.emit("call:end", {
+        callId: currentCall.callId
+      });
+    }
+
     cleanupMedia();
     updateActiveCall(null);
     updateIncomingCall(null);
     setCallNotice(notice);
   }, [cleanupMedia]);
 
+  // Send pending local ICE candidates.
   const flushLocalCandidates = useCallback(() => {
     const socket = getSocket();
     const call = activeCallRef.current;
@@ -208,22 +232,28 @@ function Chat() {
     });
   }, []);
 
+  // Add pending remote ICE candidates.
   const flushRemoteCandidates = useCallback(async (peer) => {
     const candidates = [...pendingIceRef.current];
     pendingIceRef.current = [];
 
     for (const candidate of candidates) {
       try {
-        await peer.addIceCandidate(new RTCIceCandidate(candidate));
+        await peer.addIceCandidate(
+          new RTCIceCandidate(candidate)
+        );
       } catch (err) {
         console.error("ICE candidate error:", err);
       }
     }
   }, []);
 
+  // Create WebRTC connection.
   const createPeerConnection = useCallback(async (callId, callType) => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Camera and microphone require HTTPS or localhost.");
+      throw new Error(
+        "Camera and microphone require HTTPS or localhost."
+      );
     }
 
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -236,13 +266,16 @@ function Chat() {
 
     const peer = new RTCPeerConnection({
       iceServers: [
-        { urls: "stun:stun.l.google.com:19302" }
+        {
+          urls: "stun:stun.l.google.com:19302"
+        }
       ]
     });
 
     peerConnectionRef.current = peer;
 
     const incomingStream = new MediaStream();
+
     remoteStreamRef.current = incomingStream;
     setRemoteStream(incomingStream);
 
@@ -250,8 +283,18 @@ function Chat() {
       peer.addTrack(track, stream);
     });
 
+    // Receive remote audio/video tracks.
     peer.ontrack = (event) => {
-      const tracks = event.streams?.[0]?.getTracks() || [event.track];
+      console.log("REMOTE TRACK RECEIVED:", {
+  kind: event.track.kind,
+  enabled: event.track.enabled,
+  muted: event.track.muted,
+  readyState: event.track.readyState,
+  streams: event.streams?.length
+});
+      const tracks = event.streams?.[0]?.getTracks() || [
+        event.track
+      ];
 
       tracks.forEach((track) => {
         if (
@@ -268,6 +311,7 @@ function Chat() {
       setRemoteStream(remoteStreamRef.current);
     };
 
+    // Send ICE candidates.
     peer.onicecandidate = (event) => {
       if (!event.candidate) return;
 
@@ -288,27 +332,58 @@ function Chat() {
       }
     };
 
+    // Monitor connection.
     peer.onconnectionstatechange = () => {
+      console.log(
+        "WebRTC connection state:",
+        peer.connectionState
+      );
+
       if (
         ["failed", "closed"].includes(peer.connectionState) &&
         activeCallRef.current?.callId === callId
       ) {
-        finishCall("Call connection lost. Please try again.");
+        finishCall(
+          "Call connection lost. Please try again."
+        );
       }
     };
+
+  peer.oniceconnectionstatechange = () => {
+  console.log("WEBRTC ICE DIAGNOSTICS:", {
+    iceState: peer.iceConnectionState,
+    connectionState: peer.connectionState,
+    signalingState: peer.signalingState,
+    localDescription: peer.localDescription?.type,
+    remoteDescription: peer.remoteDescription?.type
+  });
+};
+
+peer.onicecandidateerror = (event) => {
+  console.error("ICE CANDIDATE ERROR:", {
+    errorCode: event.errorCode,
+    errorText: event.errorText,
+    url: event.url
+  });
+};
 
     return peer;
   }, [finishCall]);
 
+  // Start audio/video call.
   const startCall = (callType) => {
     const socket = getSocket();
 
     if (!socket?.connected) {
-      setError("Connection lost. Please reconnect and try again.");
+      setError(
+        "Connection lost. Please reconnect and try again."
+      );
       return;
     }
 
-    if (activeCallRef.current || incomingCallRef.current) return;
+    if (activeCallRef.current || incomingCallRef.current) {
+      return;
+    }
 
     setCallNotice("");
     setError("");
@@ -318,7 +393,9 @@ function Chat() {
       callType
     }, (response) => {
       if (!response?.success) {
-        setError(response?.message || "Unable to start call.");
+        setError(
+          response?.message || "Unable to start call."
+        );
         return;
       }
 
@@ -331,6 +408,7 @@ function Chat() {
     });
   };
 
+  // Accept incoming call.
   const acceptIncomingCall = async () => {
     const socket = getSocket();
     const call = incomingCallRef.current;
@@ -341,28 +419,39 @@ function Chat() {
       setError("");
       setCallNotice("");
 
-      await createPeerConnection(call.callId, call.callType);
+      await createPeerConnection(
+        call.callId,
+        call.callType
+      );
+
+      // IMPORTANT:
+      // Receiver state must be set before call:accept.
+      // Server sends call:accepted to caller before acknowledgement.
+      updateActiveCall({
+        callId: call.callId,
+        role: "receiver",
+        callType: call.callType,
+        status: "connecting"
+      });
+
+      updateIncomingCall(null);
 
       socket.emit("call:accept", {
         callId: call.callId
       }, (response) => {
         if (!response?.success) {
-          finishCall(response?.message || "Unable to accept call.");
-          return;
+          finishCall(
+            response?.message || "Unable to accept call."
+          );
         }
-
-        updateActiveCall({
-          callId: call.callId,
-          role: "receiver",
-          callType: call.callType,
-          status: "connecting"
-        });
-
-        updateIncomingCall(null);
       });
     } catch (err) {
       cleanupMedia();
-      setError(err.message || "Camera or microphone permission was not granted.");
+
+      setError(
+        err.message ||
+        "Camera or microphone permission was not granted."
+      );
 
       socket.emit("call:reject", {
         callId: call.callId
@@ -372,30 +461,29 @@ function Chat() {
     }
   };
 
+  // Reject incoming call.
   const rejectIncomingCall = () => {
     const socket = getSocket();
     const call = incomingCallRef.current;
 
     if (call && socket?.connected) {
-      socket.emit("call:reject", { callId: call.callId });
+      socket.emit("call:reject", {
+        callId: call.callId
+      });
     }
 
     updateIncomingCall(null);
   };
 
+  // End active call.
   const endCurrentCall = () => {
-    const socket = getSocket();
-    const call = activeCallRef.current;
-
-    if (call && socket?.connected) {
-      socket.emit("call:end", { callId: call.callId });
-    }
-
     finishCall("Call ended.");
   };
 
+  // Mute/unmute microphone.
   const toggleMute = () => {
     const stream = localStreamRef.current;
+
     if (!stream) return;
 
     const nextMuted = !isMuted;
@@ -407,8 +495,10 @@ function Chat() {
     setIsMuted(nextMuted);
   };
 
+  // Enable/disable camera.
   const toggleCamera = () => {
     const stream = localStreamRef.current;
+
     if (!stream) return;
 
     const nextCameraOff = !isCameraOff;
@@ -420,7 +510,7 @@ function Chat() {
     setIsCameraOff(nextCameraOff);
   };
 
-  // Audio-only call: attach the remote stream to an audio element.
+  // Audio-only remote playback.
   useEffect(() => {
     if (activeCall?.callType !== "audio") return;
 
@@ -440,11 +530,16 @@ function Chat() {
         setAudioNeedsPermission(false);
       })
       .catch((err) => {
-        console.warn("Remote audio autoplay blocked:", err);
+        console.warn(
+          "Remote audio autoplay blocked:",
+          err
+        );
+
         setAudioNeedsPermission(true);
       });
   }, [remoteStream, activeCall?.callType]);
 
+  // Enable remote audio after user interaction.
   const enableRemoteAudio = async () => {
     const audio = remoteAudioRef.current;
 
@@ -454,34 +549,48 @@ function Chat() {
       await audio.play();
       setAudioNeedsPermission(false);
     } catch (err) {
-      console.error("Unable to play remote audio:", err);
+      console.error(
+        "Unable to play remote audio:",
+        err
+      );
+
       setAudioNeedsPermission(true);
     }
   };
 
+  // Socket event listeners.
   useEffect(() => {
     let socket;
 
     try {
       socket = getSocket() || connectSocket();
     } catch {
-      setError("Socket connection is unavailable. Please login again.");
+      setError(
+        "Socket connection is unavailable. Please login again."
+      );
       return;
     }
 
-const handleConnect = () => {
-  setError("");
-  socket.emit("presence:sync");
-  loadConversation();
-};
+    const handleConnect = () => {
+      setError("");
+      socket.emit("presence:sync");
+      loadConversation();
+    };
 
     const handleConnectError = () => {
-      setError("Connection lost. Please check your internet connection.");
+      setError(
+        "Connection lost. Please check your internet connection."
+      );
     };
 
     const handleNewMessage = (message) => {
-      const senderId = String(message.sender?._id || message.sender || "");
-      const receiverId = String(message.receiver?._id || message.receiver || "");
+      const senderId = String(
+        message.sender?._id || message.sender || ""
+      );
+
+      const receiverId = String(
+        message.receiver?._id || message.receiver || ""
+      );
 
       const belongsToConversation =
         (senderId === userId && receiverId === currentUserId) ||
@@ -490,7 +599,12 @@ const handleConnect = () => {
       if (!belongsToConversation) return;
 
       setMessages((previous) => {
-        if (previous.some((item) => item._id === message._id)) return previous;
+        if (
+          previous.some((item) => item._id === message._id)
+        ) {
+          return previous;
+        }
+
         return [...previous, message];
       });
     };
@@ -508,7 +622,9 @@ const handleConnect = () => {
       if (targetId !== String(userId)) return;
 
       setPerson((previous) =>
-        previous ? { ...previous, ...updatedStatus } : previous
+        previous
+          ? { ...previous, ...updatedStatus }
+          : previous
       );
     };
 
@@ -518,11 +634,20 @@ const handleConnect = () => {
       }
     };
 
+    // Incoming call.
     const handleIncomingCall = (data) => {
-      if (String(data.callerId) !== String(userId)) return;
+      if (String(data.callerId) !== String(userId)) {
+        return;
+      }
 
-      if (activeCallRef.current || incomingCallRef.current) {
-        socket.emit("call:reject", { callId: data.callId });
+      if (
+        activeCallRef.current ||
+        incomingCallRef.current
+      ) {
+        socket.emit("call:reject", {
+          callId: data.callId
+        });
+
         return;
       }
 
@@ -530,17 +655,29 @@ const handleConnect = () => {
       setCallNotice("");
     };
 
+    // Caller receives acceptance.
     const handleCallAccepted = async (data) => {
       const call = activeCallRef.current;
 
-      if (!call || call.callId !== data.callId || call.role !== "caller") {
+      if (
+        !call ||
+        call.callId !== data.callId ||
+        call.role !== "caller"
+      ) {
         return;
       }
 
       try {
-        updateActiveCall({ ...call, status: "connecting" });
+        updateActiveCall({
+          ...call,
+          status: "connecting"
+        });
 
-        const peer = await createPeerConnection(call.callId, call.callType);
+        const peer = await createPeerConnection(
+          call.callId,
+          call.callType
+        );
+
         const offer = await peer.createOffer();
 
         await peer.setLocalDescription(offer);
@@ -551,19 +688,29 @@ const handleConnect = () => {
         }, (response) => {
           if (!response?.success) {
             endCurrentCall();
-            setError(response?.message || "Could not establish the call.");
+
+            setError(
+              response?.message ||
+              "Could not establish the call."
+            );
+
             return;
           }
 
           flushLocalCandidates();
         });
       } catch (err) {
-        socket.emit("call:end", { callId: call.callId });
-        finishCall("Could not access the camera or microphone.");
-        setError(err.message || "Unable to start the call.");
+        finishCall(
+          "Could not access the camera or microphone."
+        );
+
+        setError(
+          err.message || "Unable to start the call."
+        );
       }
     };
 
+    // Receiver handles offer.
     const handleCallOffer = async (data) => {
       const call = activeCallRef.current;
       const peer = peerConnectionRef.current;
@@ -573,7 +720,9 @@ const handleConnect = () => {
         call.callId !== data.callId ||
         call.role !== "receiver" ||
         !peer
-      ) return;
+      ) {
+        return;
+      }
 
       try {
         await peer.setRemoteDescription(
@@ -583,6 +732,7 @@ const handleConnect = () => {
         await flushRemoteCandidates(peer);
 
         const answer = await peer.createAnswer();
+
         await peer.setLocalDescription(answer);
 
         socket.emit("call:answer", {
@@ -591,29 +741,45 @@ const handleConnect = () => {
         }, (response) => {
           if (!response?.success) {
             endCurrentCall();
-            setError(response?.message || "Could not answer the call.");
+
+            setError(
+              response?.message ||
+              "Could not answer the call."
+            );
+
             return;
           }
 
           flushLocalCandidates();
 
           updateActiveCall({
-            ...call,
+            ...activeCallRef.current,
             status: "connected"
           });
         });
       } catch (err) {
         console.error("Call offer error:", err);
+
         endCurrentCall();
-        setError("Unable to establish the connection.");
+
+        setError(
+          "Unable to establish the connection."
+        );
       }
     };
 
+    // Caller handles answer.
     const handleCallAnswer = async (data) => {
       const call = activeCallRef.current;
       const peer = peerConnectionRef.current;
 
-      if (!call || call.callId !== data.callId || !peer) return;
+      if (
+        !call ||
+        call.callId !== data.callId ||
+        !peer
+      ) {
+        return;
+      }
 
       try {
         await peer.setRemoteDescription(
@@ -623,21 +789,32 @@ const handleConnect = () => {
         await flushRemoteCandidates(peer);
 
         updateActiveCall({
-          ...call,
+          ...activeCallRef.current,
           status: "connected"
         });
       } catch (err) {
         console.error("Call answer error:", err);
+
         endCurrentCall();
-        setError("Unable to complete the connection.");
+
+        setError(
+          "Unable to complete the connection."
+        );
       }
     };
 
+    // Receive ICE candidates.
     const handleIceCandidate = async (data) => {
       const call = activeCallRef.current;
       const peer = peerConnectionRef.current;
 
-      if (!call || call.callId !== data.callId || !data.candidate) return;
+      if (
+        !call ||
+        call.callId !== data.callId ||
+        !data.candidate
+      ) {
+        return;
+      }
 
       if (!peer?.remoteDescription) {
         pendingIceRef.current.push(data.candidate);
@@ -653,11 +830,18 @@ const handleConnect = () => {
       }
     };
 
+    // Call ended by remote user.
     const handleCallEnded = (data) => {
       const call = activeCallRef.current;
 
       if (call && call.callId === data.callId) {
-        finishCall(
+        // Server has already ended this call.
+        // Clear local state without sending another end event.
+        cleanupMedia();
+        updateActiveCall(null);
+        updateIncomingCall(null);
+
+        setCallNotice(
           data.reason === "rejected"
             ? "Call was rejected."
             : data.reason === "disconnected"
@@ -666,7 +850,9 @@ const handleConnect = () => {
         );
       }
 
-      if (incomingCallRef.current?.callId === data.callId) {
+      if (
+        incomingCallRef.current?.callId === data.callId
+      ) {
         updateIncomingCall(null);
       }
     };
@@ -708,9 +894,12 @@ const handleConnect = () => {
     createPeerConnection,
     flushLocalCandidates,
     flushRemoteCandidates,
-    finishCall
+    finishCall,
+    cleanupMedia,
+    loadConversation
   ]);
 
+  // Component cleanup.
   useEffect(() => {
     return () => {
       stopTyping();
@@ -718,6 +907,7 @@ const handleConnect = () => {
     };
   }, [stopTyping, cleanupMedia]);
 
+  // Scroll to latest message.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({
       behavior: "smooth",
@@ -725,6 +915,7 @@ const handleConnect = () => {
     });
   }, [messages, isTyping]);
 
+  // Send message.
   const sendMessage = (event) => {
     event.preventDefault();
 
@@ -735,7 +926,10 @@ const handleConnect = () => {
     const socket = getSocket();
 
     if (!socket?.connected) {
-      setError("Connection lost. Please refresh and try again.");
+      setError(
+        "Connection lost. Please refresh and try again."
+      );
+
       return;
     }
 
@@ -750,7 +944,10 @@ const handleConnect = () => {
       setSending(false);
 
       if (!response?.success) {
-        setError(response?.message || "Message could not be sent.");
+        setError(
+          response?.message || "Message could not be sent."
+        );
+
         return;
       }
 
@@ -759,18 +956,27 @@ const handleConnect = () => {
       const newMessage = response.message;
 
       if (!newMessage?._id) {
-        setError("Message was sent, but confirmation was incomplete.");
+        setError(
+          "Message was sent, but confirmation was incomplete."
+        );
+
         return;
       }
 
       setMessages((previous) => {
-        if (previous.some((item) => item._id === newMessage._id)) return previous;
+        if (
+          previous.some((item) => item._id === newMessage._id)
+        ) {
+          return previous;
+        }
+
         return [...previous, newMessage];
       });
     });
   };
 
-  const getInitial = (name) => name?.charAt(0)?.toUpperCase() || "U";
+  const getInitial = (name) =>
+    name?.charAt(0)?.toUpperCase() || "U";
 
   const formatTime = (date) => {
     if (!date) return "";
@@ -817,25 +1023,36 @@ const handleConnect = () => {
           HELLO XERO'S<span>.</span>
         </div>
 
-        <button className="chat-home-button" onClick={() => navigate("/")}>
+        <button
+          className="chat-home-button"
+          onClick={() => navigate("/")}
+        >
           Home
         </button>
       </header>
 
       <main className="chat-container">
         {loading ? (
-          <div className="chat-state">Loading conversation...</div>
+          <div className="chat-state">
+            Loading conversation...
+          </div>
         ) : error && !person ? (
           <div className="chat-state chat-error">
             <p>{error}</p>
-            <button onClick={() => navigate("/")}>Back to people</button>
+
+            <button onClick={() => navigate("/")}>
+              Back to people
+            </button>
           </div>
         ) : person ? (
           <>
             <section className="conversation-header">
               <div className="conversation-avatar">
                 {person.avatar ? (
-                  <img src={person.avatar} alt={person.name} />
+                  <img
+                    src={person.avatar}
+                    alt={person.name}
+                  />
                 ) : (
                   getInitial(person.name)
                 )}
@@ -844,6 +1061,7 @@ const handleConnect = () => {
               <div className="conversation-user">
                 <h2>{person.name}</h2>
                 <p>@{person.username}</p>
+
                 <small className="conversation-live-status">
                   {isTyping
                     ? "typing..."
@@ -861,7 +1079,11 @@ const handleConnect = () => {
               <button
                 className="call-action-button"
                 onClick={() => startCall("audio")}
-                disabled={!person.isOnline || Boolean(activeCall) || Boolean(incomingCall)}
+                disabled={
+                  !person.isOnline ||
+                  Boolean(activeCall) ||
+                  Boolean(incomingCall)
+                }
                 title="Start voice call"
                 aria-label="Start voice call"
               >
@@ -871,7 +1093,11 @@ const handleConnect = () => {
               <button
                 className="call-action-button video-call-action"
                 onClick={() => startCall("video")}
-                disabled={!person.isOnline || Boolean(activeCall) || Boolean(incomingCall)}
+                disabled={
+                  !person.isOnline ||
+                  Boolean(activeCall) ||
+                  Boolean(incomingCall)
+                }
                 title="Start video call"
                 aria-label="Start video call"
               >
@@ -883,25 +1109,35 @@ const handleConnect = () => {
               {messages.length === 0 ? (
                 <div className="chat-empty">
                   <div className="chat-empty-icon">✦</div>
+
                   <h3>Start a conversation</h3>
-                  <p>Send your first message to {person.name}.</p>
+
+                  <p>
+                    Send your first message to {person.name}.
+                  </p>
                 </div>
               ) : (
                 messages.map((message) => {
                   const senderId = String(
-                    message.sender?._id || message.sender || ""
+                    message.sender?._id ||
+                    message.sender ||
+                    ""
                   );
 
                   const isMine = senderId === currentUserId;
 
                   return (
                     <div
-                      className={`message-row ${isMine ? "mine" : "theirs"}`}
+                      className={`message-row ${
+                        isMine ? "mine" : "theirs"
+                      }`}
                       key={message._id}
                     >
                       <div className="message-bubble">
                         <p>{message.text}</p>
-                        <span>{formatTime(message.createdAt)}</span>
+                        <span>
+                          {formatTime(message.createdAt)}
+                        </span>
                       </div>
                     </div>
                   );
@@ -913,17 +1149,32 @@ const handleConnect = () => {
                   <span></span>
                   <span></span>
                   <span></span>
-                  <small>{person.name} is typing...</small>
+
+                  <small>
+                    {person.name} is typing...
+                  </small>
                 </div>
               )}
 
               <div ref={bottomRef} />
             </section>
 
-            {error && <div className="chat-inline-error">{error}</div>}
-            {callNotice && <div className="call-notice">{callNotice}</div>}
+            {error && (
+              <div className="chat-inline-error">
+                {error}
+              </div>
+            )}
 
-            <form className="message-form" onSubmit={sendMessage}>
+            {callNotice && (
+              <div className="call-notice">
+                {callNotice}
+              </div>
+            )}
+
+            <form
+              className="message-form"
+              onSubmit={sendMessage}
+            >
               <input
                 type="text"
                 placeholder="Write a message..."
@@ -933,7 +1184,10 @@ const handleConnect = () => {
                 autoComplete="off"
               />
 
-              <button type="submit" disabled={!text.trim() || sending}>
+              <button
+                type="submit"
+                disabled={!text.trim() || sending}
+              >
                 {sending ? "..." : "Send"}
                 <span>➤</span>
               </button>
@@ -942,34 +1196,54 @@ const handleConnect = () => {
         ) : null}
       </main>
 
-      {incomingCall && incomingCall.callType === "video" && (
-        <IncomingVideoCall
-          callerName={person?.name}
-          callType="video"
-          onAccept={acceptIncomingCall}
-          onReject={rejectIncomingCall}
-        />
-      )}
+      {incomingCall &&
+        incomingCall.callType === "video" && (
+          <IncomingVideoCall
+            callerName={person?.name}
+            callType="video"
+            onAccept={acceptIncomingCall}
+            onReject={rejectIncomingCall}
+          />
+        )}
 
-      {incomingCall && incomingCall.callType === "audio" && (
-        <div className="call-overlay">
-          <div className="call-card">
-            <div className="call-avatar">{getInitial(person?.name)}</div>
-            <p className="call-eyebrow">INCOMING VOICE CALL</p>
-            <h2>{person?.name || "Hello Xero's user"}</h2>
-            <p className="call-subtitle">is calling you...</p>
+      {incomingCall &&
+        incomingCall.callType === "audio" && (
+          <div className="call-overlay">
+            <div className="call-card">
+              <div className="call-avatar">
+                {getInitial(person?.name)}
+              </div>
 
-            <div className="call-actions">
-              <button className="call-reject-button" onClick={rejectIncomingCall}>
-                Reject
-              </button>
-              <button className="call-accept-button" onClick={acceptIncomingCall}>
-                Accept
-              </button>
+              <p className="call-eyebrow">
+                INCOMING VOICE CALL
+              </p>
+
+              <h2>
+                {person?.name || "Hello Xero's user"}
+              </h2>
+
+              <p className="call-subtitle">
+                is calling you...
+              </p>
+
+              <div className="call-actions">
+                <button
+                  className="call-reject-button"
+                  onClick={rejectIncomingCall}
+                >
+                  Reject
+                </button>
+
+                <button
+                  className="call-accept-button"
+                  onClick={acceptIncomingCall}
+                >
+                  Accept
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {activeCall?.callType === "video" && (
         <VideoCall
@@ -991,7 +1265,9 @@ const handleConnect = () => {
             </div>
 
             <p className="call-eyebrow">
-              {activeCall.role === "caller" ? "OUTGOING VOICE CALL" : "VOICE CALL"}
+              {activeCall.role === "caller"
+                ? "OUTGOING VOICE CALL"
+                : "VOICE CALL"}
             </p>
 
             <h2>{person?.name}</h2>
@@ -1023,14 +1299,19 @@ const handleConnect = () => {
 
             <div className="call-controls">
               <button
-                className={`call-mute-button ${isMuted ? "muted" : ""}`}
+                className={`call-mute-button ${
+                  isMuted ? "muted" : ""
+                }`}
                 onClick={toggleMute}
                 disabled={!localStream}
               >
                 {isMuted ? "Unmute" : "Mute"}
               </button>
 
-              <button className="call-reject-button" onClick={endCurrentCall}>
+              <button
+                className="call-reject-button"
+                onClick={endCurrentCall}
+              >
                 End call
               </button>
             </div>
