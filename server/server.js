@@ -6,7 +6,7 @@ const dotenv = require("dotenv");
 const dns = require("node:dns");
 const mongoose = require("mongoose");
 const { Server } = require("socket.io");
-
+const postRoutes = require("./routes/postRoutes");
 dotenv.config();
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const app = express();
@@ -37,7 +37,7 @@ app.use(express.json({ limit: "10mb" }));
 const io = new Server(server, {
   cors: corsOptions
 });
-
+app.set("io", io);
 // Routes
 const authRoutes = require("./routes/authRoutes");
 const messageRoutes = require("./routes/messageRoutes");
@@ -96,5 +96,7 @@ const startServer = async () => {
     process.exit(1);
   }
 };
+app.use("/api/posts", postRoutes);
+
 
 startServer();

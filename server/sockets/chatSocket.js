@@ -414,17 +414,19 @@ const syncPresence = async (socket) => {
       });
     });
 
-    // Send message
+  
+    // Send message / Create message request
     socket.on("message:send", async (payload, callback) => {
       try {
-        const receiverId = payload?.receiverId;
-        const text = typeof payload?.text === "string"
-          ? payload.text.trim()
-          : "";
+        const receiverId = String(payload?.receiverId || "");
+        const text =
+          typeof payload?.text === "string"
+            ? payload.text.trim()
+            : "";
 
         if (
           !mongoose.Types.ObjectId.isValid(receiverId) ||
-          receiverId.toString() === senderId
+          receiverId === senderId
         ) {
           return callback?.({
             success: false,
@@ -439,7 +441,8 @@ const syncPresence = async (socket) => {
           });
         }
 
-        const receiver = await User.findById(receiverId).select("_id");
+        const receiver = await User.findById(receiverId)
+          .select("_id following");
 
         if (!receiver) {
           return callback?.({
@@ -448,6 +451,61 @@ const syncPresence = async (socket) => {
           });
         }
 
+        const MessageRequest = require("../models/MessageRequest");
+
+        // Receiver follows sender: allow normal messaging.
+        const receiverFollowsSender = receiver.following.some(
+          (id) => id.toString() === senderId
+        );
+
+        if (!receiverFollowsSender) {
+          const existingRequest = await MessageRequest.findOne({
+            sender: senderId,
+            receiver: receiverId
+          });
+
+          if (existingRequest) {
+            if (existingRequest.status === "pending") {
+              return callback?.({
+                success: false,
+                requestPending: true,
+                message: "Your message request is already pending."
+              });
+            }
+
+            if (existingRequest.status === "declined") {
+              return callback?.({
+                success: false,
+                message: "This user declined your previous message request."
+              });
+            }
+          }
+
+          const request = await MessageRequest.create({
+            sender: senderId,
+            receiver: receiverId,
+            firstMessage: text
+          });
+
+          const populatedRequest = await MessageRequest.findById(request._id)
+            .populate("sender", "name username avatar")
+            .populate("receiver", "name username avatar")
+            .lean();
+
+          io.to(receiverId).emit(
+            "message:request:new",
+            populatedRequest
+          );
+
+          return callback?.({
+            success: true,
+            requestPending: true,
+            message: "Message request sent successfully.",
+            request: populatedRequest
+          });
+        }
+
+        // Normal message: existing behaviour preserved.
         const message = await Message.create({
           sender: senderId,
           receiver: receiverId,
@@ -460,7 +518,7 @@ const syncPresence = async (socket) => {
           .lean();
 
         io.to(senderId)
-          .to(receiverId.toString())
+          .to(receiverId)
           .emit("message:new", savedMessage);
 
         callback?.({
@@ -476,6 +534,7 @@ const syncPresence = async (socket) => {
         });
       }
     });
+
 
     // Initiate voice or video call
     socket.on("call:invite", async (payload, callback) => {

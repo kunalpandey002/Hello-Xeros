@@ -5,16 +5,95 @@
   box-sizing: border-box;
 }
 
-html, body, #root {
+:root {
+  font-family: "DM Sans", sans-serif;
+
+  /* Default Dark Theme */
+  --bg-primary: #090a12;
+  --bg-secondary: #111321;
+  --bg-card: #171a2b;
+  --bg-input: #202337;
+
+  --text-primary: #f5f5fa;
+  --text-secondary: #a4a8bb;
+  --text-muted: #737991;
+
+  --border-color: rgba(255, 255, 255, 0.09);
+
+  --accent: #8065ff;
+  --accent-hover: #967fff;
+  --accent-soft: rgba(128, 101, 255, 0.14);
+
+  --success: #35c98b;
+  --danger: #ff5f70;
+
+  --shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
+}
+
+:root[data-theme="light"] {
+  --bg-primary: #f6f7fb;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-input: #f0f1f7;
+
+  --text-primary: #171827;
+  --text-secondary: #62677c;
+  --text-muted: #9297aa;
+
+  --border-color: rgba(20, 25, 50, 0.10);
+
+  --accent: #7055ed;
+  --accent-hover: #5c43d0;
+  --accent-soft: rgba(112, 85, 237, 0.10);
+
+  --success: #159c67;
+  --danger: #e5485d;
+
+  --shadow: 0 12px 35px rgba(35, 38, 65, 0.08);
+}
+
+html,
+body,
+#root {
   width: 100%;
   min-height: 100%;
 }
 
-body {
-  min-width: 320px;
-  background: #090a12;
+html {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
 }
 
-button, input {
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+button,
+input,
+textarea,
+select {
   font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--accent);
+  color: #ffffff;
 }

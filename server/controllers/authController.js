@@ -11,6 +11,16 @@ const createToken = (userId) => {
   );
 };
 
+const formatUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  username: user.username,
+  email: user.email,
+  avatar: user.avatar,
+  bio: user.bio,
+  themePreference: user.themePreference || "system"
+});
+
 // REGISTER
 exports.register = async (req, res) => {
   try {
@@ -60,7 +70,8 @@ exports.register = async (req, res) => {
       name: name.trim(),
       username: normalizedUsername,
       email: normalizedEmail,
-      password: hashedPassword
+      password: hashedPassword,
+      themePreference: "system"
     });
 
     const token = createToken(user._id);
@@ -69,14 +80,7 @@ exports.register = async (req, res) => {
       success: true,
       message: "Welcome to Hello Xero's!",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        username: user.username,
-        email: user.email,
-        avatar: user.avatar,
-        bio: user.bio
-      }
+      user: formatUser(user)
     });
 
   } catch (error) {
@@ -132,14 +136,7 @@ exports.login = async (req, res) => {
       success: true,
       message: "Login successful.",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        username: user.username,
-        email: user.email,
-        avatar: user.avatar,
-        bio: user.bio
-      }
+      user: formatUser(user)
     });
 
   } catch (error) {

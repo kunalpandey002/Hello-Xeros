@@ -1,14 +1,22 @@
+
+/* =====================================
+   HELLO XERO'S — VIDEO CALL EXPERIENCE
+===================================== */
+
 .video-call-screen {
   position: fixed;
   inset: 0;
   z-index: 9999;
+  overflow: hidden;
+  isolation: isolate;
   background: #080914;
   color: #fff;
-  overflow: hidden;
-  font-family: Arial, sans-serif;
+  font-family: "DM Sans", Arial, sans-serif;
 }
 
 .remote-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -18,81 +26,98 @@
 .video-waiting {
   position: absolute;
   inset: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
+  padding: 25px;
   background: radial-gradient(circle, #29204c, #080914 70%);
+  color: #fff;
   text-align: center;
 }
 
 .video-waiting h2 {
-  font-size: 25px;
-  margin-bottom: 8px;
+  margin: 12px 0 8px;
+  font-size: 26px;
+  font-weight: 800;
 }
 
 .video-waiting p {
-  color: #aaa8c5;
+  color: #d0c9e3;
+  font-size: 14px;
 }
 
 .local-video {
   position: absolute;
   top: 25px;
   right: 25px;
+  z-index: 3;
   width: 220px;
   height: 145px;
   object-fit: cover;
   background: #252538;
   border: 2px solid #8b5cf6;
-  border-radius: 16px;
-  box-shadow: 0 5px 25px #0008;
+  border-radius: 18px;
+  box-shadow: 0 8px 30px #0008;
 }
 
 .video-call-header {
   position: absolute;
   top: 25px;
   left: 25px;
-  padding: 12px 18px;
-  background: #171528bb;
+  z-index: 4;
+  max-width: calc(100% - 280px);
+  padding: 13px 19px;
   border: 1px solid #ffffff22;
-  border-radius: 12px;
-  letter-spacing: 2px;
+  border-radius: 14px;
+  background: rgba(23, 21, 40, .82);
+  color: #fff;
   font-size: 13px;
-  font-weight: bold;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  backdrop-filter: blur(15px);
 }
 
 .video-call-controls {
   position: absolute;
   bottom: 35px;
   left: 50%;
-  transform: translateX(-50%);
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 14px;
   padding: 16px 22px;
-  background: #171528dd;
   border: 1px solid #ffffff20;
-  border-radius: 18px;
-  backdrop-filter: blur(15px);
+  border-radius: 22px;
+  background: rgba(23, 21, 40, .9);
+  backdrop-filter: blur(18px);
+  transform: translateX(-50%);
 }
 
 .video-call-controls button {
   min-width: 95px;
   padding: 13px 17px;
-  border: none;
-  border-radius: 12px;
+  border: 0;
+  border-radius: 13px;
   background: #34324c;
-  color: white;
+  color: #fff;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-  transition: 0.2s;
+  transition: .2s ease;
 }
 
 .video-call-controls button:hover {
   background: #6550a5;
   transform: translateY(-2px);
+}
+
+.video-call-controls button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .video-call-controls .end-call-button {
@@ -103,18 +128,228 @@
   background: #c82333;
 }
 
+/* =====================================
+   INCOMING CALL POPUP
+===================================== */
+
+.incoming-call-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(13, 11, 25, .62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: incomingFade .25s ease both;
+}
+
+.incoming-call-card {
+  position: relative;
+  width: min(390px, 100%);
+  padding: 34px 28px 28px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .65);
+  border-radius: 28px;
+  background: #fff;
+  color: #201b32;
+  text-align: center;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, .25);
+  animation: incomingPop .35s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.incoming-call-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 5px;
+  background: linear-gradient(90deg, #16c784, #8052dc);
+}
+
+.incoming-call-avatar {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 20px;
+  display: grid;
+  place-items: center;
+  border: 5px solid #f0eaff;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #a16af5, #6230bd);
+  color: #fff;
+  font-size: 34px;
+  font-weight: 800;
+  box-shadow: 0 8px 25px rgba(128, 82, 220, .25);
+  animation: incomingPulse 2s ease-in-out infinite;
+}
+
+.incoming-call-label {
+  margin: 0 0 9px;
+  color: #8052dc;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 2px;
+}
+
+.incoming-call-card h2 {
+  margin: 0;
+  color: #201b32;
+  font-size: 25px;
+  font-weight: 850;
+}
+
+.incoming-call-subtitle {
+  margin: 9px 0 27px;
+  color: #89849a;
+  font-size: 14px;
+}
+
+.incoming-call-actions {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.incoming-call-actions button {
+  min-width: 135px;
+  min-height: 49px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 15px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s, filter .2s;
+}
+
+.incoming-accept-button {
+  background: linear-gradient(135deg, #20d994, #0eae70);
+  box-shadow: 0 7px 18px rgba(22, 199, 132, .25);
+}
+
+.incoming-reject-button {
+  background: linear-gradient(135deg, #ff6470, #df3548);
+  box-shadow: 0 7px 18px rgba(230, 57, 70, .2);
+}
+
+.incoming-call-actions button:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.04);
+}
+
+.incoming-call-actions button:active {
+  transform: scale(.96);
+}
+
+/* =====================================
+   LIGHT THEME
+===================================== */
+
+:root[data-theme="light"] .video-call-screen {
+  background: #f6f7fb;
+  color: #171827;
+}
+
+:root[data-theme="light"] .video-waiting {
+  background: radial-gradient(circle, #e8ddff, #f6f7fb 75%);
+  color: #171827;
+}
+
+:root[data-theme="light"] .video-waiting p {
+  color: #62677c;
+}
+
+:root[data-theme="light"] .video-call-header {
+  background: rgba(255, 255, 255, .88);
+  border-color: rgba(20, 25, 50, .12);
+  color: #171827;
+}
+
+:root[data-theme="light"] .video-call-controls {
+  background: rgba(255, 255, 255, .92);
+  border-color: rgba(20, 25, 50, .12);
+  box-shadow: 0 10px 35px rgba(20, 25, 50, .12);
+}
+
+:root[data-theme="light"] .video-call-controls button:not(.end-call-button) {
+  background: #e9e7f3;
+  color: #252139;
+}
+
+:root[data-theme="light"] .video-call-controls button:not(.end-call-button):hover {
+  background: #d8cff4;
+}
+
+:root[data-theme="dark"] .incoming-call-card {
+  border-color: #383247;
+  background: #1c1928;
+  color: #fff;
+}
+
+:root[data-theme="dark"] .incoming-call-card h2 {
+  color: #fff;
+}
+
+:root[data-theme="dark"] .incoming-call-subtitle {
+  color: #b6b0c8;
+}
+
+:root[data-theme="dark"] .incoming-call-avatar {
+  border-color: #38294f;
+}
+
+/* =====================================
+   ANIMATIONS
+===================================== */
+
+@keyframes incomingFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes incomingPop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes incomingPulse {
+  0%, 100% {
+    box-shadow: 0 8px 25px rgba(128, 82, 220, .25);
+  }
+  50% {
+    box-shadow: 0 8px 32px rgba(128, 82, 220, .48);
+  }
+}
+
+/* =====================================
+   RESPONSIVE
+===================================== */
+
 @media (max-width: 600px) {
   .local-video {
-    width: 115px;
-    height: 155px;
     top: 15px;
     right: 15px;
+    width: 115px;
+    height: 155px;
   }
 
   .video-call-header {
     top: 15px;
     left: 15px;
+    max-width: calc(100% - 155px);
+    padding: 10px 12px;
     font-size: 10px;
+    letter-spacing: 1px;
   }
 
   .video-call-controls {
@@ -129,5 +364,58 @@
     flex: 1;
     padding: 12px 5px;
     font-size: 12px;
+  }
+
+  .video-waiting h2 {
+    font-size: 21px;
+  }
+
+  .video-waiting p {
+    font-size: 12px;
+  }
+
+  .incoming-call-card {
+    width: min(340px, 100%);
+    padding: 30px 20px 23px;
+    border-radius: 24px;
+  }
+
+  .incoming-call-avatar {
+    width: 78px;
+    height: 78px;
+    font-size: 30px;
+  }
+
+  .incoming-call-card h2 {
+    font-size: 22px;
+  }
+
+  .incoming-call-actions {
+    gap: 10px;
+  }
+
+  .incoming-call-actions button {
+    min-width: 0;
+    flex: 1;
+    min-height: 47px;
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .incoming-call-card {
+    padding-inline: 15px;
+  }
+
+  .incoming-call-actions button {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .incoming-call-overlay,
+  .incoming-call-card,
+  .incoming-call-avatar {
+    animation: none !important;
   }
 }

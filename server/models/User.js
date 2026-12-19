@@ -39,6 +39,14 @@ const userSchema = new mongoose.Schema(
       default: "",
       maxlength: 160
     },
+
+    // User theme preference
+    themePreference: {
+      type: String,
+      enum: ["dark", "light", "system"],
+      default: "system"
+    },
+
     followers: [{
       type: mongoose.Schema.Types.ObjectId,
       ref: "User"
