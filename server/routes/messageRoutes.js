@@ -8,15 +8,18 @@ const {
   getMessages,
   getMessageRequests,
   acceptMessageRequest,
-  declineMessageRequest
+  declineMessageRequest,
+  blockUser,
+  unblockUser
 } = require("../controllers/messageController");
 
-// Message requests
 router.get("/requests", protect, getMessageRequests);
 router.patch("/requests/:requestId/accept", protect, acceptMessageRequest);
 router.patch("/requests/:requestId/decline", protect, declineMessageRequest);
 
-// Existing chat history
+router.post("/block/:userId", protect, blockUser);
+router.delete("/block/:userId", protect, unblockUser);
+
 router.get("/:userId", protect, getMessages);
 
 module.exports = router;

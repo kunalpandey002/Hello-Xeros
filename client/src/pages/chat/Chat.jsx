@@ -23,6 +23,11 @@ function Chat() {
   const [error, setError] = useState("");
   const [isTyping, setIsTyping] = useState(false);
 
+  // Message request states
+  const [requestState, setRequestState] = useState(null);
+  const [requestActionLoading, setRequestActionLoading] = useState(false);
+
+  // Call states
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -99,18 +104,18 @@ function Chat() {
     typingTimeoutRef.current = setTimeout(stopTyping, 1200);
   };
 
-  // Load conversation.
+  // Load conversation and profile independently.
   const loadConversation = useCallback(async () => {
     const requestId = ++requestIdRef.current;
 
     try {
       setLoading(true);
       setError("");
+      setRequestState(null);
 
-      const [userData, messageData] = await Promise.all([
-        apiRequest(`/users/${userId}`),
-        apiRequest(`/messages/${userId}`)
-      ]);
+      // Load profile first. A pending message request must not
+      // prevent the user's profile from appearing.
+      const userData = await apiRequest(`/users/${userId}`);
 
       if (requestId !== requestIdRef.current) return;
 
@@ -128,7 +133,81 @@ function Chat() {
         ...(latestStatus || {})
       });
 
-      setMessages(messageData.messages || []);
+      // Load chat messages.
+      try {
+        const messageData = await apiRequest(`/messages/${userId}`);
+
+        if (requestId !== requestIdRef.current) return;
+
+        setMessages(messageData.messages || []);
+        setRequestState(null);
+      } catch (messageError) {
+        if (requestId !== requestIdRef.current) return;
+
+        setMessages([]);
+
+        if (messageError.status === 403 && messageError.data?.blocked) {
+          setRequestState({
+            type: "blocked",
+            message: messageError.message || "Messaging is unavailable."
+          });
+          return;
+        }
+
+        if (
+          messageError.status === 403 &&
+          messageError.data?.requestPending
+        ) {
+          try {
+            const [incomingData, outgoingData] = await Promise.all([
+              apiRequest("/messages/requests?type=incoming"),
+              apiRequest("/messages/requests?type=outgoing")
+            ]);
+
+            if (requestId !== requestIdRef.current) return;
+
+            const incomingRequest = (incomingData.requests || []).find(
+              (request) =>
+                String(request.sender?._id || request.sender) === String(userId)
+            );
+
+            const outgoingRequest = (outgoingData.requests || []).find(
+              (request) =>
+                String(request.receiver?._id || request.receiver) === String(userId)
+            );
+
+            if (incomingRequest) {
+              setRequestState({
+                type: "incoming",
+                request: incomingRequest
+              });
+            } else if (outgoingRequest) {
+              setRequestState({
+                type: "outgoing",
+                request: outgoingRequest
+              });
+            } else {
+              setRequestState({
+                type: "restricted",
+                message: "This conversation is currently unavailable."
+              });
+            }
+          } catch (requestError) {
+            console.error("Request loading error:", requestError);
+
+            if (requestId !== requestIdRef.current) return;
+
+            setRequestState({
+              type: "restricted",
+              message: "Unable to load this message request."
+            });
+          }
+
+          return;
+        }
+
+        setError(messageError.message || "Unable to load messages.");
+      }
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
 
@@ -286,12 +365,13 @@ function Chat() {
     // Receive remote audio/video tracks.
     peer.ontrack = (event) => {
       console.log("REMOTE TRACK RECEIVED:", {
-  kind: event.track.kind,
-  enabled: event.track.enabled,
-  muted: event.track.muted,
-  readyState: event.track.readyState,
-  streams: event.streams?.length
-});
+        kind: event.track.kind,
+        enabled: event.track.enabled,
+        muted: event.track.muted,
+        readyState: event.track.readyState,
+        streams: event.streams?.length
+      });
+
       const tracks = event.streams?.[0]?.getTracks() || [
         event.track
       ];
@@ -349,23 +429,23 @@ function Chat() {
       }
     };
 
-  peer.oniceconnectionstatechange = () => {
-  console.log("WEBRTC ICE DIAGNOSTICS:", {
-    iceState: peer.iceConnectionState,
-    connectionState: peer.connectionState,
-    signalingState: peer.signalingState,
-    localDescription: peer.localDescription?.type,
-    remoteDescription: peer.remoteDescription?.type
-  });
-};
+    peer.oniceconnectionstatechange = () => {
+      console.log("WEBRTC ICE DIAGNOSTICS:", {
+        iceState: peer.iceConnectionState,
+        connectionState: peer.connectionState,
+        signalingState: peer.signalingState,
+        localDescription: peer.localDescription?.type,
+        remoteDescription: peer.remoteDescription?.type
+      });
+    };
 
-peer.onicecandidateerror = (event) => {
-  console.error("ICE CANDIDATE ERROR:", {
-    errorCode: event.errorCode,
-    errorText: event.errorText,
-    url: event.url
-  });
-};
+    peer.onicecandidateerror = (event) => {
+      console.error("ICE CANDIDATE ERROR:", {
+        errorCode: event.errorCode,
+        errorText: event.errorText,
+        url: event.url
+      });
+    };
 
     return peer;
   }, [finishCall]);
@@ -424,9 +504,7 @@ peer.onicecandidateerror = (event) => {
         call.callType
       );
 
-      // IMPORTANT:
       // Receiver state must be set before call:accept.
-      // Server sends call:accepted to caller before acknowledgement.
       updateActiveCall({
         callId: call.callId,
         role: "receiver",
@@ -597,6 +675,9 @@ peer.onicecandidateerror = (event) => {
         (senderId === currentUserId && receiverId === userId);
 
       if (!belongsToConversation) return;
+
+      // A normal message means the conversation is accepted.
+      setRequestState(null);
 
       setMessages((previous) => {
         if (
@@ -915,6 +996,91 @@ peer.onicecandidateerror = (event) => {
     });
   }, [messages, isTyping]);
 
+  // Accept message request.
+  const acceptRequest = async () => {
+    const requestId = requestState?.request?._id;
+
+    if (!requestId || requestActionLoading) return;
+
+    try {
+      setRequestActionLoading(true);
+      setError("");
+
+      await apiRequest(
+        `/messages/requests/${requestId}/accept`,
+        { method: "PATCH" }
+      );
+
+      setRequestState(null);
+
+      // Load the newly accepted conversation.
+      await loadConversation();
+    } catch (err) {
+      setError(err.message || "Unable to accept request.");
+    } finally {
+      setRequestActionLoading(false);
+    }
+  };
+
+  // Decline message request.
+  const declineRequest = async () => {
+    const requestId = requestState?.request?._id;
+
+    if (!requestId || requestActionLoading) return;
+
+    try {
+      setRequestActionLoading(true);
+      setError("");
+
+      await apiRequest(
+        `/messages/requests/${requestId}/decline`,
+        { method: "PATCH" }
+      );
+
+      setMessages([]);
+
+      setRequestState({
+        type: "declined",
+        message: "You declined this message request."
+      });
+    } catch (err) {
+      setError(err.message || "Unable to decline request.");
+    } finally {
+      setRequestActionLoading(false);
+    }
+  };
+
+  // Block chat user.
+  const blockChatUser = async () => {
+    if (requestActionLoading) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to block ${person?.name || "this user"}?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setRequestActionLoading(true);
+      setError("");
+
+      await apiRequest(`/messages/block/${userId}`, {
+        method: "POST"
+      });
+
+      setMessages([]);
+
+      setRequestState({
+        type: "blocked",
+        message: "You blocked this user."
+      });
+    } catch (err) {
+      setError(err.message || "Unable to block this user.");
+    } finally {
+      setRequestActionLoading(false);
+    }
+  };
+
   // Send message.
   const sendMessage = (event) => {
     event.preventDefault();
@@ -947,21 +1113,29 @@ peer.onicecandidateerror = (event) => {
         setError(
           response?.message || "Message could not be sent."
         );
-
         return;
       }
 
-      setText("");
+      if (response.requestPending) {
+        setRequestState({
+          type: "outgoing",
+          request: response.request || null
+        });
+
+        setMessages([]);
+        setText("");
+        return;
+      }
 
       const newMessage = response.message;
 
       if (!newMessage?._id) {
-        setError(
-          "Message was sent, but confirmation was incomplete."
-        );
-
+        setError("Message confirmation was incomplete.");
         return;
       }
+
+      setText("");
+      setRequestState(null);
 
       setMessages((previous) => {
         if (
@@ -1106,7 +1280,83 @@ peer.onicecandidateerror = (event) => {
             </section>
 
             <section className="messages-area">
-              {messages.length === 0 ? (
+              {requestState?.type === "incoming" ? (
+                <div className="chat-empty message-request-panel">
+                  <div className="chat-empty-icon">✉</div>
+
+                  <h3>New Message Request</h3>
+
+                  <p>
+                    {person.name} wants to start a conversation with you.
+                  </p>
+
+                  <p className="request-first-message">
+                    {requestState.request?.firstMessage}
+                  </p>
+
+                  <div className="message-request-actions">
+                    <button
+                      type="button"
+                      onClick={acceptRequest}
+                      disabled={requestActionLoading}
+                    >
+                      {requestActionLoading ? "Please wait..." : "Accept"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={declineRequest}
+                      disabled={requestActionLoading}
+                    >
+                      Decline
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={blockChatUser}
+                      disabled={requestActionLoading}
+                    >
+                      Block
+                    </button>
+                  </div>
+                </div>
+              ) : requestState?.type === "outgoing" ? (
+                <div className="chat-empty message-request-panel">
+                  <div className="chat-empty-icon">✉</div>
+
+                  <h3>Message Request Sent</h3>
+
+                  <p>
+                    Your request is waiting for {person.name} to accept.
+                  </p>
+
+                  <span className="request-pending-label">
+                    Pending
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={blockChatUser}
+                    disabled={requestActionLoading}
+                  >
+                    {requestActionLoading ? "Please wait..." : "Block User"}
+                  </button>
+                </div>
+              ) : requestState?.type === "blocked" ||
+                requestState?.type === "declined" ||
+                requestState?.type === "restricted" ? (
+                <div className="chat-empty message-request-panel">
+                  <h3>
+                    {requestState.type === "blocked"
+                      ? "Chat Unavailable"
+                      : requestState.type === "declined"
+                        ? "Request Declined"
+                        : "Chat Restricted"}
+                  </h3>
+
+                  <p>{requestState.message}</p>
+                </div>
+              ) : messages.length === 0 ? (
                 <div className="chat-empty">
                   <div className="chat-empty-icon">✦</div>
 
@@ -1144,7 +1394,7 @@ peer.onicecandidateerror = (event) => {
                 })
               )}
 
-              {isTyping && (
+              {!requestState && isTyping && (
                 <div className="typing-indicator">
                   <span></span>
                   <span></span>
@@ -1171,27 +1421,29 @@ peer.onicecandidateerror = (event) => {
               </div>
             )}
 
-            <form
-              className="message-form"
-              onSubmit={sendMessage}
-            >
-              <input
-                type="text"
-                placeholder="Write a message..."
-                value={text}
-                onChange={handleTextChange}
-                maxLength={5000}
-                autoComplete="off"
-              />
-
-              <button
-                type="submit"
-                disabled={!text.trim() || sending}
+            {!requestState && (
+              <form
+                className="message-form"
+                onSubmit={sendMessage}
               >
-                {sending ? "..." : "Send"}
-                <span>➤</span>
-              </button>
-            </form>
+                <input
+                  type="text"
+                  placeholder="Write a message..."
+                  value={text}
+                  onChange={handleTextChange}
+                  maxLength={5000}
+                  autoComplete="off"
+                />
+
+                <button
+                  type="submit"
+                  disabled={!text.trim() || sending}
+                >
+                  {sending ? "..." : "Send"}
+                  <span>➤</span>
+                </button>
+              </form>
+            )}
           </>
         ) : null}
       </main>

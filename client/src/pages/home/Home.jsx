@@ -22,6 +22,8 @@ function Home() {
   const [followLoading, setFollowLoading] = useState({});
   const [followError, setFollowError] = useState("");
 
+  
+
   // Feed states
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(true);

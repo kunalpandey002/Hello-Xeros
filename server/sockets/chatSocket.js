@@ -242,7 +242,8 @@ const User = require("../models/User");
 const activeUsers = new Map();
 const presenceQueues = new Map();
 const activeCalls = new Map();
-
+const MessageRequest = require("../models/MessageRequest");
+const Block = require("../models/Block");
 module.exports = (io) => {
   // Authenticate socket connections
   io.use((socket, next) => {
@@ -415,125 +416,148 @@ const syncPresence = async (socket) => {
     });
 
   
-    // Send message / Create message request
-    socket.on("message:send", async (payload, callback) => {
-      try {
-        const receiverId = String(payload?.receiverId || "");
-        const text =
-          typeof payload?.text === "string"
-            ? payload.text.trim()
-            : "";
 
-        if (
-          !mongoose.Types.ObjectId.isValid(receiverId) ||
-          receiverId === senderId
-        ) {
-          return callback?.({
-            success: false,
-            message: "Invalid receiver."
-          });
-        }
+socket.on("message:send", async (data = {}, callback = () => {}) => {
+  try {
+    const senderId = socket.userId;
+    const { receiverId, text } = data;
 
-        if (!text || text.length > 5000) {
-          return callback?.({
-            success: false,
-            message: "Message must contain 1 to 5000 characters."
-          });
-        }
+    if (!mongoose.Types.ObjectId.isValid(receiverId)) {
+      return callback({
+        success: false,
+        message: "Invalid receiver."
+      });
+    }
 
-        const receiver = await User.findById(receiverId)
-          .select("_id following");
+    if (receiverId.toString() === senderId.toString()) {
+      return callback({
+        success: false,
+        message: "You cannot message yourself."
+      });
+    }
 
-        if (!receiver) {
-          return callback?.({
-            success: false,
-            message: "Receiver not found."
-          });
-        }
+    const messageText = String(text || "").trim();
 
-        const MessageRequest = require("../models/MessageRequest");
+    if (!messageText || messageText.length > 5000) {
+      return callback({
+        success: false,
+        message: "Message must contain 1 to 5000 characters."
+      });
+    }
 
-        // Receiver follows sender: allow normal messaging.
-        const receiverFollowsSender = receiver.following.some(
-          (id) => id.toString() === senderId
-        );
+    const receiver = await User.findById(receiverId)
+      .select("_id following");
 
-        if (!receiverFollowsSender) {
-          const existingRequest = await MessageRequest.findOne({
-            sender: senderId,
-            receiver: receiverId
-          });
+    if (!receiver) {
+      return callback({
+        success: false,
+        message: "User not found."
+      });
+    }
 
-          if (existingRequest) {
-            if (existingRequest.status === "pending") {
-              return callback?.({
-                success: false,
-                requestPending: true,
-                message: "Your message request is already pending."
-              });
-            }
-
-            if (existingRequest.status === "declined") {
-              return callback?.({
-                success: false,
-                message: "This user declined your previous message request."
-              });
-            }
-          }
-
-          const request = await MessageRequest.create({
-            sender: senderId,
-            receiver: receiverId,
-            firstMessage: text
-          });
-
-          const populatedRequest = await MessageRequest.findById(request._id)
-            .populate("sender", "name username avatar")
-            .populate("receiver", "name username avatar")
-            .lean();
-
-          io.to(receiverId).emit(
-            "message:request:new",
-            populatedRequest
-          );
-
-          return callback?.({
-            success: true,
-            requestPending: true,
-            message: "Message request sent successfully.",
-            request: populatedRequest
-          });
-        }
-
-        // Normal message: existing behaviour preserved.
-        const message = await Message.create({
-          sender: senderId,
-          receiver: receiverId,
-          text
-        });
-
-        const savedMessage = await Message.findById(message._id)
-          .populate("sender", "name username avatar")
-          .populate("receiver", "name username avatar")
-          .lean();
-
-        io.to(senderId)
-          .to(receiverId)
-          .emit("message:new", savedMessage);
-
-        callback?.({
-          success: true,
-          message: savedMessage
-        });
-      } catch (error) {
-        console.error("Send Message Error:", error.message);
-
-        callback?.({
-          success: false,
-          message: "Message could not be sent."
-        });
-      }
+    // Block check: either user blocking the other prevents messaging.
+    const blocked = await Block.exists({
+      $or: [
+        { blocker: senderId, blocked: receiverId },
+        { blocker: receiverId, blocked: senderId }
+      ]
     });
+
+    if (blocked) {
+      return callback({
+        success: false,
+        blocked: true,
+        message: "You cannot message this user."
+      });
+    }
+
+    // Check existing request between these users.
+    let existingRequest = await MessageRequest.findOne({
+      sender: senderId,
+      receiver: receiverId
+    });
+
+    // Accepted request OR receiver follows sender = normal chat.
+    const receiverFollowsSender = receiver.following.some(
+      (id) => id.toString() === senderId.toString()
+    );
+
+    const requestAccepted =
+      existingRequest && existingRequest.status === "accepted";
+
+    if (receiverFollowsSender || requestAccepted) {
+      const message = await Message.create({
+        sender: senderId,
+        receiver: receiverId,
+        text: messageText
+      });
+
+      const savedMessage = await Message.findById(message._id)
+        .populate("sender", "name username avatar")
+        .populate("receiver", "name username avatar")
+        .lean();
+
+      io.to(senderId.toString())
+        .to(receiverId.toString())
+        .emit("message:new", savedMessage);
+
+      return callback({
+        success: true,
+        message: savedMessage
+      });
+    }
+
+    // Do not create duplicate pending requests.
+    if (existingRequest && existingRequest.status === "pending") {
+      return callback({
+        success: true,
+        requestPending: true,
+        message: "Your message request is already pending.",
+        requestId: existingRequest._id
+      });
+    }
+
+    // Resend a previously declined request using the same document.
+    if (existingRequest && existingRequest.status === "declined") {
+      existingRequest.status = "pending";
+      existingRequest.firstMessage = messageText;
+      await existingRequest.save();
+    } else {
+      existingRequest = await MessageRequest.create({
+        sender: senderId,
+        receiver: receiverId,
+        firstMessage: messageText
+      });
+    }
+
+    const populatedRequest = await MessageRequest.findById(
+      existingRequest._id
+    )
+      .populate("sender", "name username avatar")
+      .populate("receiver", "name username avatar")
+      .lean();
+
+    io.to(receiverId.toString()).emit(
+      "message:request:new",
+      populatedRequest
+    );
+
+    return callback({
+      success: true,
+      requestPending: true,
+      message: "Message request sent successfully.",
+      request: populatedRequest
+    });
+
+  } catch (error) {
+    console.error("Message Send Error:", error.message);
+
+    return callback({
+      success: false,
+      message: "Unable to send message."
+    });
+  }
+});
 
 
     // Initiate voice or video call

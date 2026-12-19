@@ -1,3 +1,4 @@
+
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "") + "/api";
@@ -10,9 +11,12 @@ export async function apiRequest(endpoint, options = {}) {
     ...options.headers
   };
 
-  // FormData ke liye Content-Type browser khud set karega.
-  // JSON requests ke liye application/json use hoga.
-  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+  // FormData ke liye browser Content-Type automatically set karega.
+  // Baaki requests ke liye JSON Content-Type use hoga.
+  if (
+    !(options.body instanceof FormData) &&
+    !headers["Content-Type"]
+  ) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -24,7 +28,15 @@ export async function apiRequest(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.message || "Something went wrong.");
+    const error = new Error(
+      data.message || "Something went wrong."
+    );
+
+    error.status = response.status;
+    error.data = data;
+    error.code = data.code || null;
+
+    throw error;
   }
 
   return data;
